@@ -16,6 +16,8 @@ func TestCreateKeyspace(t *testing.T) {
 	cmd, ok := cmds[0].(*CommandCreateKeyspace)
 	assert.True(t, ok)
 
+	assert.Equal(t, "ks1", cmd.GetCtxKeyspace())
+
 	assert.True(t, cmd.IfNotExists)
 	assert.Equal(t, "ks1", cmd.KeyspaceName)
 
@@ -55,6 +57,9 @@ func TestDropKeyspace(t *testing.T) {
 
 	cmd, ok := cmds[0].(*CommandDropKeyspace)
 	assert.True(t, ok)
+
+	assert.Equal(t, "ks1", cmd.GetCtxKeyspace())
+
 	assert.True(t, cmd.IfExists)
 	assert.Equal(t, "ks1", cmd.KeyspaceName)
 }
