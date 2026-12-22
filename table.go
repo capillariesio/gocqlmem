@@ -303,36 +303,6 @@ type clusteringKeyEntry struct {
 	Key string
 }
 
-type sortNumericKeyEntry struct {
-	Idx int
-	Key int64
-}
-
-func (t *tableStore) getRowSequenceFromColumnDefAndPartitionFieldToken(partitionKeyFieldIdx int) ([]int, error) {
-	totalRows := len(t.columnValues[0])
-	tempClusteringKey := make([]sortNumericKeyEntry, totalRows)
-	for i := range totalRows {
-		tokenVal, err := callToken([]any{t.columnValues[partitionKeyFieldIdx][i]})
-		if err != nil {
-			return nil, fmt.Errorf("cannot calculate token of %v", t.columnValues[partitionKeyFieldIdx][i])
-		}
-		tokenValInt64, ok := tokenVal.(int64)
-		if !ok {
-			return nil, fmt.Errorf("unexpectedly, token val in not int64: %T(%v)", tokenVal, tokenVal)
-		}
-		tempClusteringKey[i] = sortNumericKeyEntry{Idx: i, Key: tokenValInt64}
-	}
-	slices.SortFunc(tempClusteringKey, func(e1, e2 sortNumericKeyEntry) int {
-		return cmp.Compare(e1.Key, e2.Key)
-	})
-
-	result := make([]int, len(tempClusteringKey))
-	for i := range len(tempClusteringKey) {
-		result[i] = tempClusteringKey[i].Idx
-	}
-	return result, nil
-}
-
 func (t *tableStore) getRowSequenceByKey(orderByFieldsFromSelect []*OrderByField) ([]int, error) {
 	totalRows := len(t.columnValues[0])
 	tempClusteringKey := make([]clusteringKeyEntry, totalRows)
@@ -550,7 +520,20 @@ func getRowIndexFromColumnDefAndInsert(columnValues [][]any, columnDefs []*colum
 	return bottomIdx, existingIdxCandidate, isExists, nil
 }
 
+// The caller holds the table lock
+func (t *tableStore) checkColumnsExist(names []string) error {
+	for _, name := range names {
+		if _, ok := t.columnDefMap[name]; !ok {
+			return fmt.Errorf("unknown column %s", name)
+		}
+	}
+	return nil
+}
+
 func (t *tableStore) execInternalUpsert(cmd *CommandInsert) (bool, []gocql.ColumnInfo, [][]any, error) {
+	if err := t.checkColumnsExist(cmd.ColumnNames); err != nil {
+		return false, nil, nil, err
+	}
 	for _, tableColDef := range t.columnDefs {
 		if tableColDef.primaryKey == PrimaryKeyPartition || tableColDef.primaryKey == PrimaryKeyClustering {
 			var isPresent bool
@@ -653,9 +636,14 @@ func (t *tableStore) execInsert(cmd *CommandInsert) (bool, []gocql.ColumnInfo, [
 	t.lock.Lock()
 	defer t.lock.Unlock()
 
+	if err := t.checkColumnsExist(cmd.ColumnNames); err != nil {
+		return false, nil, nil, err
+	}
+
 	// insertedColumnValues := map[string]any{}
 	for i, name := range cmd.ColumnNames {
-		if cmd.ColumnValues[i] == nil && (t.columnDefs[i].primaryKey == PrimaryKeyPartition || t.columnDefs[i].primaryKey == PrimaryKeyClustering) {
+		// Look the column up by name: cmd.ColumnNames may be in any order
+		if colDef := t.columnDefs[t.columnDefMap[name]]; cmd.ColumnValues[i] == nil && (colDef.primaryKey == PrimaryKeyPartition || colDef.primaryKey == PrimaryKeyClustering) {
 			return false, nil, nil, fmt.Errorf("cannot insert NULL into a partition/clustered key column %s", name)
 		}
 		if t.columnDefs[t.columnDefMap[name]].columnType == gocql.TypeCounter {

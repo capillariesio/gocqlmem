@@ -26,6 +26,11 @@ func TestCreateKeyspace(t *testing.T) {
 	assert.Equal(t, "datacenter1", cmd.WithReplication[1].K)
 	assert.Equal(t, LexemNumberLiteral, cmd.WithReplication[1].V.T)
 	assert.Equal(t, "3", cmd.WithReplication[1].V.V)
+
+	// "WITH REPLICATION = {...}" syntax, with an equal sign
+	cmds, err = ParseCommands(`CREATE KEYSPACE ks1 WITH REPLICATION = {'class': 'SimpleStrategy', 'replication_factor': 1}`, nil)
+	assert.Nil(t, err)
+	assert.Equal(t, 2, len(cmds[0].(*CommandCreateKeyspace).WithReplication))
 }
 
 func TestUseKeyspace(t *testing.T) {

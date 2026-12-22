@@ -98,28 +98,18 @@ func TestMapScanCASUpsert(t *testing.T) {
 	assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
 	assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b bigint, c smallint, d tinyint, primary key (a))").Exec())
 
-	dest := map[string]any{}
-	var isApplied bool
-	var err error
-	isApplied, err = s.Query("INSERT INTO ks1.t1 (a,b,c,d) VALUES (1,1,1,1)").MapScanCAS(dest)
+	// (IF NOT EXISTS returning the existing row is covered in TestQueryMapScanCAS)
+	dest := map[string]any{"sentinel": 1}
+	isApplied, err := s.Query("INSERT INTO ks1.t1 (a,b,c,d) VALUES (1,1,1,1)").MapScanCAS(dest)
 	assert.Nil(t, err)
 	assert.True(t, isApplied)
 
-	isApplied, err = s.Query("INSERT INTO ks1.t1 (a,b,c,d) VALUES (1,3,3,3) IF NOT EXISTS").MapScanCAS(dest)
-	assert.Nil(t, err)
-	assert.False(t, isApplied)
-	assert.Equal(t, int32(1), dest["a"])
-	assert.Equal(t, int64(1), dest["b"])
-	assert.Equal(t, int16(1), dest["c"])
-	assert.Equal(t, int8(1), dest["d"])
-
+	// Plain INSERT of an existing key is an error and does not touch dest
+	dest = map[string]any{"sentinel": 1}
 	isApplied, err = s.Query("INSERT INTO ks1.t1 (a,b,c,d) VALUES (1,3,3,3)").MapScanCAS(dest)
 	assert.Contains(t, "cannot upsert duplicate map[a:1 b:3 c:3 d:3]", err.Error())
 	assert.False(t, isApplied)
-	assert.Equal(t, int32(1), dest["a"])
-	assert.Equal(t, int64(1), dest["b"])
-	assert.Equal(t, int16(1), dest["c"])
-	assert.Equal(t, int8(1), dest["d"])
+	assert.Equal(t, map[string]any{"sentinel": 1}, dest)
 }
 
 func TestPageSize(t *testing.T) {
@@ -220,18 +210,14 @@ func TestPageState(t *testing.T) {
 	assert.True(t, isApplied)
 
 	iter := s.Query(`SELECT a,b FROM ks1.t1`).PageSize(1).PageState([]byte{}).Iter()
-	assert.Nil(t, err)
 	assert.Equal(t, "[0 0 0 0]", fmt.Sprintf("%v", iter.PageState()))
 
 	iter = s.Query(`SELECT a,b FROM ks1.t1`).PageSize(2).PageState([]byte{}).Iter()
-	assert.Nil(t, err)
 	assert.Equal(t, "[1 0 0 0]", fmt.Sprintf("%v", iter.PageState()))
 
 	iter = s.Query(`SELECT a,b FROM ks1.t1`).PageSize(3).PageState([]byte{}).Iter()
-	assert.Nil(t, err)
 	assert.Equal(t, "[1 0 0 0]", fmt.Sprintf("%v", iter.PageState()))
 
 	iter = s.Query(`SELECT a,b FROM ks1.t1`).PageSize(3).PageState(iter.PageState()).Iter()
-	assert.Nil(t, err)
 	assert.Equal(t, "[]", fmt.Sprintf("%v", iter.PageState())) // No records returned - empty page state
 }

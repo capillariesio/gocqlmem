@@ -13,6 +13,7 @@ import (
 type gocqlmemSession struct {
 	keyspaceMap map[string]*Keyspace
 	lock        sync.RWMutex
+	batchLock   sync.Mutex // Serializes batches, see execBatch
 	isClosed    bool
 }
 
@@ -33,7 +34,9 @@ func (s *gocqlmemSession) createKeyspace(cmd *CommandCreateKeyspace) error {
 	if alreadyExists && !cmd.IfNotExists {
 		return fmt.Errorf("cannot create keyspace %s, it already exists and no IF NOT EXISTS were specified", cmd.KeyspaceName)
 	}
-	s.keyspaceMap[cmd.KeyspaceName] = newKeyspace()
+	ks := newKeyspace()
+	ks.WithReplication = cmd.WithReplication
+	s.keyspaceMap[cmd.KeyspaceName] = ks
 	return nil
 }
 
@@ -167,9 +170,11 @@ func (s *gocqlmemSession) KeyspaceMetadata(_ string) (*gocql.KeyspaceMetadata, e
 	// TODO: implement
 	return nil, errors.New("not implemented")
 }
-func (s *gocqlmemSession) Batch(_ gocql.BatchType) *gocql.Batch {
-	// TODO: implement
-	return nil
+func (s *gocqlmemSession) Batch(typ gocql.BatchType) gocqlshims.Batch {
+	return &gocqlmemBatch{
+		session:   s,
+		batchType: typ,
+	}
 }
 func (s *gocqlmemSession) GetHosts() []*gocql.HostInfo {
 	return []*gocql.HostInfo{}
