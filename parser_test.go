@@ -16,6 +16,8 @@ func TestCreateKeyspace(t *testing.T) {
 	cmd, ok := cmds[0].(*CommandCreateKeyspace)
 	assert.True(t, ok)
 
+	assert.Equal(t, "ks1", cmd.GetCtxKeyspace())
+
 	assert.True(t, cmd.IfNotExists)
 	assert.Equal(t, "ks1", cmd.KeyspaceName)
 
@@ -55,11 +57,32 @@ func TestDropKeyspace(t *testing.T) {
 
 	cmd, ok := cmds[0].(*CommandDropKeyspace)
 	assert.True(t, ok)
+
+	assert.Equal(t, "ks1", cmd.GetCtxKeyspace())
+
 	assert.True(t, cmd.IfExists)
 	assert.Equal(t, "ks1", cmd.KeyspaceName)
 }
 
 func TestCreateTable(t *testing.T) {
+	_, err := ParseCommands(`CREATE TABLE ks1.t1 (f1 INET)`, nil)
+	assert.Contains(t, err.Error(), "cannot parse column def type: unknown type")
+
+	_, err = ParseCommands(`CREATE TABLE ks1.t1 ((f1 TEXT)`, nil)
+	assert.Contains(t, err.Error(), "unexpected open parenthesis")
+
+	_, err = ParseCommands(`CREATE TABLE ks1.t1`, nil)
+	assert.Contains(t, err.Error(), "cannot parse column def list")
+
+	_, err = ParseCommands(`CREATE  TABLE  ks1.t1 ( f1  TEXT ) `, nil)
+	assert.Contains(t, err.Error(), "expected PRIMARY KEY")
+
+	_, err = ParseCommands(`CREATE  TABLE  ks1.t1 ( f1  TEXT, PRIMARY KEY f1)`, nil)
+	assert.Contains(t, err.Error(), "cannot parse keys, ( expected: f1)")
+
+	_, err = ParseCommands(`CREATE  TABLE  ks1.t1 ( f1  TEXT, PRIMARY KEY (1))`, nil)
+	assert.Contains(t, err.Error(), "cannot parse partition/clustering key")
+
 	cmds, err := ParseCommands(`CREATE TABLE IF NOT EXISTS ks1.t1 (f1 TEXT, f2 TIMESTAMP, f3 BIGINT, f4 BIGINT, PRIMARY KEY((f1,f2), f3, f4) ) WITH CLUSTERING ORDER BY (f3 ASC, f4 DESC)`, nil)
 	assert.Nil(t, err)
 	cr, ok := cmds[0].(*CommandCreateTable)
@@ -113,9 +136,6 @@ func TestCreateTable(t *testing.T) {
 
 	assert.Equal(t, "f1", cr.PartitionKeyColumns[0])
 	assert.Equal(t, "f2", cr.ClusteringKeyColumns[0])
-
-	_, err = ParseCommands(`CREATE  TABLE   ks1.t1  ( f1  TEXT ) `, nil)
-	assert.Contains(t, err.Error(), "expected PRIMARY KEY")
 
 	_, err = ParseCommands(`CREATE TABLE ks1.t1 ( PRIMARY KEY() )`, nil)
 	assert.Contains(t, err.Error(), "cannot parse CREATE TABLE with empty columnn def list")
@@ -356,6 +376,12 @@ func TestInsert(t *testing.T) {
 }
 
 func TestUpdate(t *testing.T) {
+	_, err := ParseCommands(`UPDATE ks1.t1 SET f1`, nil)
+	assert.Contains(t, err.Error(), "expected =")
+
+	_, err = ParseCommands(`UPDATE ks1.t1 SET f1=**`, nil)
+	assert.Contains(t, err.Error(), "unexpected asterisk lexem")
+
 	cmds, err := ParseCommands(`UPDATE ks1.t1 SET f1 = 1+2, f2 = 'a'='b', f3 = token(f2), f4=NULL WHERE f1 = 10 AND f2 IN ( 'c', 'd') OR f2 NOT IN ('e') IF EXISTS`, nil)
 	assert.Nil(t, err)
 	cmd, ok := cmds[0].(*CommandUpdate)

@@ -124,6 +124,7 @@ func TestScanner(t *testing.T) {
 	iter := s.Query(`SELECT f_int, f_bigint, f_text, f_bool, f_float, f_dec FROM ks1.t1`).Iter()
 	assert.Nil(t, err)
 	scanner := iter.Scanner()
+
 	oneTimeBadScannerComplete := false
 	for scanner.Next() {
 		err = scanner.Scan(&resultInt, &resultBigint, &resultText, &resultBool, &resultFloat, &resultDec)
@@ -145,4 +146,17 @@ func TestScanner(t *testing.T) {
 			oneTimeBadScannerComplete = true
 		}
 	}
+
+	itScanner, ok := scanner.(*iterScanner)
+	assert.True(t, ok)
+	assert.NotNil(t, itScanner)
+
+	assert.NotNil(t, itScanner.Iter)
+	assert.NotNil(t, itScanner.Cols)
+
+	scannerCloseErr := scanner.Err()
+	assert.Nil(t, scannerCloseErr)
+
+	assert.Nil(t, itScanner.Iter)
+	assert.Nil(t, itScanner.Cols)
 }

@@ -5,9 +5,8 @@ import (
 )
 
 type iterScanner struct {
-	Iter    *gocqlmemIter
-	Cols    []any
-	IsValid bool
+	Iter *gocqlmemIter
+	Cols []any
 }
 
 func (is *iterScanner) Next() bool {
@@ -41,6 +40,5 @@ func (is *iterScanner) Err() error {
 	iter := is.Iter
 	is.Iter = nil
 	is.Cols = nil
-	is.IsValid = false
 	return iter.Close()
 }

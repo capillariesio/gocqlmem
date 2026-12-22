@@ -32,17 +32,17 @@ jobs:
 
     - name: Generate coverage report for coveralls.io
       run: |
-        go test -coverprofile=/var/tmp/capillaries.p.tmp -cover $(find ./ -name '*_test.go' ! -wholename './pkg/api*' ! -wholename './pkg/gocql*' -printf "%h\n" | sort -u)
-        cat /var/tmp/capillaries.p.tmp | grep -v "donotcover" > /var/tmp/capillaries.p
+        go test -coverprofile=/var/tmp/gocqlmem.unfiltered.p -cover $(find ./ -name '*_test.go' -printf "%h\n" | sort -u)
+        grep -v "gocql_shims.go" /var/tmp/gocqlmem.unfiltered.p > /var/tmp/gocqlmem.p
 
     - name: Send coverage to coveralls.io
       env:
         COVERALLS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: goveralls -coverprofile=/var/tmp/capillaries.p -service=github
+      run: goveralls -coverprofile=/var/tmp/gocqlmem.p -service=github
   
     - name: gocqlmem test coverage threshold check
       env:
-          TESTCOVERAGE_THRESHOLD: 90.3
+          TESTCOVERAGE_THRESHOLD: 90.9
       run: |
             go test -v ./*.go -coverprofile coverage.out -covermode count
             totalCoverage=`go tool cover -func=coverage.out | grep total | grep -Eo '[0-9]+\.[0-9]+'`
