@@ -147,7 +147,8 @@ func TestScanner(t *testing.T) {
 		}
 	}
 
-	itScanner := scanner.(*iterScanner)
+	itScanner, ok := scanner.(*iterScanner)
+	assert.True(t, ok)
 	assert.NotNil(t, itScanner)
 
 	assert.NotNil(t, itScanner.Iter)
