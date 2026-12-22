@@ -32,7 +32,8 @@ jobs:
 
     - name: Generate coverage report for coveralls.io
       run: |
-        go test -coverprofile=/var/tmp/gocqlmem.p -cover $(find ./ -name '*_test.go' -printf "%h\n" | sort -u)
+        go test -coverprofile=/var/tmp/gocqlmem.unfiltered.p -cover $(find ./ -name '*_test.go' -printf "%h\n" | sort -u)
+        grep -v "gocql_shims.go" /var/tmp/gocqlmem.unfiltered.p > /var/tmp/gocqlmem.p
 
     - name: Send coverage to coveralls.io
       env:
