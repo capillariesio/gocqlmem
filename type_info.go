@@ -9,6 +9,15 @@ import (
 
 type CqlDataType string
 
+// Unsupported:
+// TypeCustom    Type = 0x0000
+// TypeInet      Type = 0x0010
+// TypeList      Type = 0x0020
+// TypeMap       Type = 0x0021
+// TypeSet       Type = 0x0022
+// TypeUDT       Type = 0x0030
+// TypeTuple     Type = 0x0031
+
 const (
 	DataTypeAscii     CqlDataType = "ascii"
 	DataTypeBigint    CqlDataType = "bigint"
@@ -20,7 +29,6 @@ const (
 	DataTypeDouble    CqlDataType = "double"
 	DataTypeDuration  CqlDataType = "duration"
 	DataTypeFloat     CqlDataType = "float"
-	DataTypeInet      CqlDataType = "inet"
 	DataTypeInt       CqlDataType = "int"
 	DataTypeSmallint  CqlDataType = "smallint"
 	DataTypeText      CqlDataType = "text"

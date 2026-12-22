@@ -281,6 +281,42 @@ func (q *gocqlQuery) WithNowInSeconds(now int) Query {
 	return q
 }
 
+// Batch is the subset of gocql.Batch that is useful for the callers. gocql.Batch is a struct bound to a
+// real session, so it cannot be implemented by an in-memory engine, hence this interface.
+type Batch interface {
+	Query(stmt string, args ...any) Batch
+	Exec() error
+	ExecContext(ctx context.Context) error
+	Size() int
+	Consistency(c gocql.Consistency) Batch
+}
+
+type gocqlBatch struct {
+	b *gocql.Batch
+}
+
+func (b *gocqlBatch) Query(stmt string, args ...any) Batch {
+	b.b.Query(stmt, args...)
+	return b
+}
+
+func (b *gocqlBatch) Exec() error {
+	return b.b.Exec()
+}
+
+func (b *gocqlBatch) ExecContext(ctx context.Context) error {
+	return b.b.ExecContext(ctx)
+}
+
+func (b *gocqlBatch) Size() int {
+	return b.b.Size()
+}
+
+func (b *gocqlBatch) Consistency(c gocql.Consistency) Batch {
+	b.b.Consistency(c)
+	return b
+}
+
 type Session interface {
 	AwaitSchemaAgreement(ctx context.Context) error
 	Query(stmt string, values ...any) Query
@@ -288,7 +324,7 @@ type Session interface {
 	Close()
 	Closed() bool
 	KeyspaceMetadata(keyspace string) (*gocql.KeyspaceMetadata, error)
-	Batch(typ gocql.BatchType) *gocql.Batch
+	Batch(typ gocql.BatchType) Batch
 	GetHosts() []*gocql.HostInfo
 }
 
@@ -327,8 +363,8 @@ func (s *gocqlSession) KeyspaceMetadata(keyspace string) (*gocql.KeyspaceMetadat
 	return s.s.KeyspaceMetadata(keyspace)
 }
 
-func (s *gocqlSession) Batch(typ gocql.BatchType) *gocql.Batch {
-	return s.s.Batch(typ)
+func (s *gocqlSession) Batch(typ gocql.BatchType) Batch {
+	return &gocqlBatch{b: s.s.Batch(typ)}
 }
 
 func (s *gocqlSession) GetHosts() []*gocql.HostInfo {

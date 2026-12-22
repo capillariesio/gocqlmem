@@ -171,9 +171,11 @@ func (q *gocqlmemQuery) Exec() error {
 	return q.Iter().Close()
 }
 
-func (q *gocqlmemQuery) ExecContext(_ context.Context) error {
-	// TODO: implement
-	return errors.New("not implemented")
+func (q *gocqlmemQuery) ExecContext(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return q.Exec()
 }
 
 func (q *gocqlmemQuery) Iter() gocqlshims.Iter {
@@ -198,6 +200,12 @@ func (q *gocqlmemQuery) Iter() gocqlshims.Iter {
 		return newGocqlmemIterWithError(q.session.truncateTable(cmd))
 	case *CommandDropTable:
 		return newGocqlmemIterWithError(q.session.dropTable(cmd))
+	case *CommandAlterKeyspace:
+		return newGocqlmemIterWithError(q.session.alterKeyspace(cmd))
+	case *CommandAlterTable:
+		return newGocqlmemIterWithError(q.session.alterTable(cmd))
+	case *CommandBatch:
+		return q.session.runBatch(cmd)
 	case *CommandInsert:
 		isApplied, existingColumnInfos, existingValues, err := q.session.execInsert(cmd)
 		if err != nil {
@@ -312,7 +320,7 @@ func (q *gocqlmemQuery) Scan(dest ...any) error {
 	if iter.NumRows() == 0 {
 		return gocql.ErrNotFound
 	}
-	if !iter.Scan(dest) {
+	if !iter.Scan(dest...) {
 		return iter.Err()
 	}
 	return iter.Close()

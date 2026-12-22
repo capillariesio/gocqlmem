@@ -254,10 +254,10 @@ func TestDatetimeFunctions(t *testing.T) {
 	assert.Contains(t, "cannot evaluate current_timestamp(), requires 0 args, 1 supplied", err.Error())
 
 	exp, _ = parser.ParseExpr(`current_timestamp()`)
-	now := time.Now().UnixMilli()
+	nowMilli := time.Now().UnixMilli()
 	val, err = eCtx.Eval(exp)
 	assert.Nil(t, err)
-	assert.Equal(t, now/100, val.(int64)/100) // Give it some slack
+	assert.Equal(t, nowMilli/100, val.(int64)/100) // Give it some slack
 
 	// current_date
 

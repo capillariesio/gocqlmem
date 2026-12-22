@@ -14,7 +14,6 @@ var GocqlmemEvalConstants = map[string]any{
 	"DOUBLE":    DataTypeDouble,
 	"DURATION":  DataTypeDuration,
 	"FLOAT":     DataTypeFloat,
-	"INET":      DataTypeInet,
 	"INT":       DataTypeInt,
 	"SMALLINT":  DataTypeSmallint,
 	"TEXT":      DataTypeText,

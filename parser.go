@@ -1254,6 +1254,30 @@ func lexemsToAstExpr(lexems []*Lexem) (ast.Expr, error) {
 	return exp, err
 }
 
+// USING TTL <n> [AND TIMESTAMP <n>] is parsed and validated, but its values are not applied: gocqlmem
+// does not expire rows and does not keep write timestamps. A bind marker ("?") is only accepted where it
+// does not shift the numbering of the prepared params of the rest of the statement.
+func parseUsingClause(s string, allowBindMarker bool) (string, error) {
+	var l *Lexem
+	l, s = getKeyword(s, `(?i)USING\b`, true)
+	if l == nil {
+		return s, nil
+	}
+	for {
+		l, s = getKeyword(s, `(?i)(TTL|TIMESTAMP)\s+(\d+|\?)`, true)
+		if l == nil {
+			return s, fmt.Errorf("expected TTL or TIMESTAMP with a value after USING: %s", s)
+		}
+		if strings.HasSuffix(l.V, "?") && !allowBindMarker {
+			return s, errors.New("bind markers are not supported in USING clause of this statement, use a literal")
+		}
+		l, s = getKeyword(s, `(?i)AND\b`, true)
+		if l == nil {
+			return s, nil
+		}
+	}
+}
+
 func parseCreateKeyspace(s string) (*CommandCreateKeyspace, string, error) {
 	var l *Lexem
 	l, s = getKeyword(s, `(?i)CREATE\s+KEYSPACE\b`, true)
@@ -1272,6 +1296,7 @@ func parseCreateKeyspace(s string) (*CommandCreateKeyspace, string, error) {
 	l, s = getKeyword(s, `(?i)WITH\s+REPLICATION\b`, true)
 	if l != nil {
 		var err error
+		_, s = getKeyword(s, `=`, true)
 		cmd.WithReplication, s, err = getKeyValuePairList(s)
 		if err != nil {
 			return nil, s, fmt.Errorf("cannot parse with replication: %s", err.Error())
@@ -1779,7 +1804,7 @@ func getInsertExpression(s string) ([]*Lexem, string) {
 	var l *Lexem
 	exp := make([]*Lexem, 0)
 	for {
-		l, s = getKeyword(s, `(?i)IF\s(NOT\sEXISTS|USING|TIMESTAMP)(\b)`, false)
+		l, s = getKeyword(s, `(?i)(IF\s+NOT\s+EXISTS|USING|TIMESTAMP)(\b)`, false)
 		if l != nil {
 			break
 		}
@@ -1854,7 +1879,7 @@ func getInsertExpressions(s string) ([][]*Lexem, string) {
 		exps = append(exps, exp)
 	}
 
-	// Remove the very last ")", we have just harvetesd it as part of the expression
+	// Remove the very last ")", we have just harvested it as part of the expression
 	if len(exps) > 0 {
 		lastExp := exps[len(exps)-1]
 		if len(lastExp) > 0 && lastExp[len(lastExp)-1].V == ")" {
@@ -1925,9 +1950,16 @@ func parseInsert(s string, preparedQueryParams []any) (*CommandInsert, string, e
 
 	cmd.ColumnValueLexems, s = getInsertExpressions(s)
 
+	var usingErr error
+	if s, usingErr = parseUsingClause(s, true); usingErr != nil {
+		return nil, s, usingErr
+	}
 	l, s = getKeyword(s, `(?i)IF\s+NOT\s+EXISTS\b`, true)
 	if l != nil {
 		cmd.IfNotExists = true
+	}
+	if s, usingErr = parseUsingClause(s, true); usingErr != nil {
+		return nil, s, usingErr
 	}
 
 	if len(cmd.ColumnNames) == 0 {
@@ -1994,6 +2026,10 @@ func parseUpdate(s string, preparedQueryParams []any) (*CommandUpdate, string, e
 		cmd.TableName = l.V
 	}
 
+	var usingErr error
+	if s, usingErr = parseUsingClause(s, false); usingErr != nil {
+		return nil, s, usingErr
+	}
 	l, s = getKeyword(s, `(?i)SET\b`, true)
 	if l == nil {
 		return nil, s, fmt.Errorf("expected SET: %s", s)
@@ -2165,6 +2201,10 @@ func parseDelete(s string, preparedQueryParams []any) (*CommandDelete, string, e
 		cmd.TableName = l.V
 	}
 
+	if s, err = parseUsingClause(s, false); err != nil {
+		return nil, s, err
+	}
+
 	l, s = getKeyword(s, `(?i)WHERE\b`, true)
 	if l != nil {
 		// cmd.WhereExpLexems, s, err = getWhereExpressionLexems(s)
@@ -2246,7 +2286,7 @@ func ParseCommands(s string, preparedQueryParams []any) ([]Command, error) {
 		if s == "" {
 			break
 		}
-		l, s = getKeyword(s, `(?i)(CREATE\s+KEYSPACE|USE|DROP\s+KEYSPACE|CREATE\s+TABLE|TRUNCATE|DROP\s+TABLE|SELECT|INSERT\s+INTO|UPDATE|DELETE)(\b)`, false)
+		l, s = getKeyword(s, `(?i)(CREATE\s+KEYSPACE|USE|DROP\s+KEYSPACE|CREATE\s+TABLE|TRUNCATE|DROP\s+TABLE|ALTER\s+KEYSPACE|ALTER\s+TABLE|BEGIN|SELECT|INSERT\s+INTO|UPDATE|DELETE)(\b)`, false)
 		if l != nil {
 			var cmd Command
 			var err error
@@ -2281,6 +2321,21 @@ func ParseCommands(s string, preparedQueryParams []any) ([]Command, error) {
 				if err != nil {
 					return nil, fmt.Errorf("cannot parse DROP TABLE: %s", err.Error())
 				}
+			case "ALTER KEYSPACE":
+				cmd, s, err = parseAlterKeyspace(s)
+				if err != nil {
+					return nil, fmt.Errorf("cannot parse ALTER KEYSPACE: %s", err.Error())
+				}
+			case "ALTER TABLE":
+				cmd, s, err = parseAlterTable(s)
+				if err != nil {
+					return nil, fmt.Errorf("cannot parse ALTER TABLE: %s", err.Error())
+				}
+			case "BEGIN":
+				cmd, s, err = parseBatch(s, preparedQueryParams)
+				if err != nil {
+					return nil, fmt.Errorf("cannot parse BATCH: %s", err.Error())
+				}
 			case "SELECT":
 				cmd, s, err = parseSelect(s, preparedQueryParams)
 				if err != nil {
@@ -2313,12 +2368,23 @@ func ParseCommands(s string, preparedQueryParams []any) ([]Command, error) {
 	// Update keyspace context from "USE <keyspace>"
 	curKs := ""
 	for i := range len(cmds) {
+		if batchCmd, isBatch := cmds[i].(*CommandBatch); isBatch {
+			if curKs != "" {
+				batchCmd.SetCtxKeyspace(curKs)
+			}
+			for stmtIdx, stmt := range batchCmd.Statements {
+				if stmt.GetCtxKeyspace() == "" {
+					return nil, fmt.Errorf("cannot detect keyspace for statement %d of batch command %d, are you missing USE <keyspace>?", stmtIdx, i)
+				}
+			}
+			continue
+		}
 		cmdUseKeyspace, ok := cmds[i].(*CommandUseKeyspace)
 		if ok {
 			curKs = cmdUseKeyspace.GetCtxKeyspace()
 		} else {
 			switch cmds[i].(type) {
-			case *CommandCreateTable, *CommandTruncateTable, *CommandDropTable, *CommandSelect, *CommandInsert, *CommandUpdate, *CommandDelete:
+			case *CommandCreateTable, *CommandTruncateTable, *CommandDropTable, *CommandAlterTable, *CommandSelect, *CommandInsert, *CommandUpdate, *CommandDelete:
 				localCtxKs := cmds[i].GetCtxKeyspace()
 				if localCtxKs == "" {
 					if curKs == "" {
