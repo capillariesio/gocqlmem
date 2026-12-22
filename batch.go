@@ -153,7 +153,7 @@ func parseBatch(s string, preparedQueryParams []any) (*CommandBatch, string, err
 
 	l, s = getKeyword(s, `(?i)(UNLOGGED|COUNTER)\b`, true)
 	if l != nil {
-		if l.V == "UNLOGGED" {
+		if strings.ToUpper(l.V) == "UNLOGGED" {
 			cmd.BatchType = gocql.UnloggedBatch
 		} else {
 			cmd.BatchType = gocql.CounterBatch

@@ -85,6 +85,10 @@ func TestIterScan(t *testing.T) {
 	assert.Equal(t, float32(1.1), resultFloat)
 	assert.Equal(t, *float64ToDecNoCheck(float64(2.2)), resultDec)
 
+	// Only one row: the next Scan returns false and it is not an error
+	assert.False(t, iter.Scan(&resultInt, &resultText, &resultBool, &resultFloat, &resultDec))
+	assert.Nil(t, iter.Err())
+
 	// Test query.Scan
 	qry := s.Query(`SELECT f_int, f_text, f_bool, f_float, f_dec FROM ks1.t1`)
 	err = qry.Scan(&resultInt, &resultText, &resultBool, &resultFloat, &resultDec)

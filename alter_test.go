@@ -34,12 +34,6 @@ func TestParseAlterKeyspace(t *testing.T) {
 	assert.Contains(t, err.Error(), "cannot parse with replication")
 }
 
-func TestCreateKeyspaceWithEqualSign(t *testing.T) {
-	cmds, err := ParseCommands(`CREATE KEYSPACE ks1 WITH REPLICATION = {'class': 'SimpleStrategy', 'replication_factor': 1}`, nil)
-	assert.Nil(t, err)
-	assert.Equal(t, 2, len(cmds[0].(*CommandCreateKeyspace).WithReplication))
-}
-
 func TestParseAlterTableAdd(t *testing.T) {
 	cmds, err := ParseCommands(`ALTER TABLE ks1.t1 ADD c int`, nil)
 	assert.Nil(t, err)

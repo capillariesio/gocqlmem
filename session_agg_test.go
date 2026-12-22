@@ -92,84 +92,38 @@ func TestCountStar(t *testing.T) {
 	assertIterScan(t, "[[5,4,1]]", s, "SELECT max(b), COUNT(1), b FROM ks1.t1 WHERE a = 1 LIMIT 2")
 }
 
-func TestMaxAggregationDescending(t *testing.T) {
-	s := NewGocqlmemSession()
-	assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
-	assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b int, primary key (a, b)) WITH CLUSTERING ORDER BY (b DESC)").Exec())
+func TestMinMaxAggregation(t *testing.T) {
+	// Results must not depend on the clustering order
+	for _, order := range []string{"ASC", "DESC"} {
+		for _, fn := range []struct {
+			name            string
+			wantInPartition string
+			wantInTable     string
+		}{
+			{"max", "[[3,1000]]", "[[6,4000]]"},
+			{"min", "[[3,1]]", "[[6,0]]"},
+		} {
+			t.Run(fn.name+" "+order, func(t *testing.T) {
+				s := NewGocqlmemSession()
+				assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
+				assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b int, primary key (a, b)) WITH CLUSTERING ORDER BY (b "+order+")").Exec())
 
-	existingRowMap := map[string]any{}
+				existingRowMap := map[string]any{}
 
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1000)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 100)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1)", existingRowMap)
 
-	assertIterScan(t, "[[3,1000]]", s, "SELECT count(b), max(b) as max FROM ks1.t1 WHERE a = 1")
+				assertIterScan(t, fn.wantInPartition, s, "SELECT count(b), "+fn.name+"(b) as "+fn.name+" FROM ks1.t1 WHERE a = 1")
 
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (2, 4000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (3, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (4, 0)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (2, 4000)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (3, 100)", existingRowMap)
+				assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (4, 0)", existingRowMap)
 
-	assertIterScan(t, "[[6,4000]]", s, "SELECT count(b), max(b) as max FROM ks1.t1")
-}
-
-func TestMinAggregationDescending(t *testing.T) {
-	s := NewGocqlmemSession()
-	assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
-	assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b int, primary key (a, b)) WITH CLUSTERING ORDER BY (b DESC)").Exec())
-
-	existingRowMap := map[string]any{}
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1)", existingRowMap)
-
-	assertIterScan(t, "[[3,1]]", s, "SELECT count(b), min(b) as min FROM ks1.t1 WHERE a = 1")
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (2, 4000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (3, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (4, 0)", existingRowMap)
-
-	assertIterScan(t, "[[6,0]]", s, "SELECT count(b), min(b) as min FROM ks1.t1")
-}
-
-func TestMaxAggregationAscending(t *testing.T) {
-	s := NewGocqlmemSession()
-	assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
-	assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b int, primary key (a, b)) WITH CLUSTERING ORDER BY (b ASC)").Exec())
-
-	existingRowMap := map[string]any{}
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1)", existingRowMap)
-
-	assertIterScan(t, "[[3,1000]]", s, "SELECT count(b), max(b) as max FROM ks1.t1 WHERE a = 1")
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (2, 4000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (3, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (4, 0)", existingRowMap)
-
-	assertIterScan(t, "[[6,4000]]", s, "SELECT count(b), max(b) as max FROM ks1.t1")
-}
-
-func TestMinAggregationAscending(t *testing.T) {
-	s := NewGocqlmemSession()
-	assert.Nil(t, s.Query("CREATE KEYSPACE ks1").Exec())
-	assert.Nil(t, s.Query("CREATE TABLE ks1.t1 (a int, b int, primary key (a, b)) WITH CLUSTERING ORDER BY (b ASC)").Exec())
-
-	existingRowMap := map[string]any{}
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (1, 1)", existingRowMap)
-
-	assertIterScan(t, "[[3,1]]", s, "SELECT count(b), min(b) as min FROM ks1.t1 WHERE a = 1")
-
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (2, 4000)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (3, 100)", existingRowMap)
-	assertUpserMapScanCas(t, true, s, "INSERT INTO ks1.t1 (a, b) VALUES (4, 0)", existingRowMap)
-
-	assertIterScan(t, "[[6,0]]", s, "SELECT count(b), min(b) as min FROM ks1.t1")
+				assertIterScan(t, fn.wantInTable, s, "SELECT count(b), "+fn.name+"(b) as "+fn.name+" FROM ks1.t1")
+			})
+		}
+	}
 }
 
 func TestAggregateWithColumns(t *testing.T) {
@@ -214,10 +168,6 @@ func TestAggregateOnCounters(t *testing.T) {
 	assertUpserMapScanCas(t, true, s, "UPDATE ks1.t1 SET b = b + 1 WHERE a = 2", existingRowMap)
 	assertUpserMapScanCas(t, true, s, "UPDATE ks1.t1 SET b = b + 2 WHERE a = 2", existingRowMap)
 	assertIterScan(t, "[[2,4,2,3,6]]", s, "SELECT count(b), max(b) as max, min(b) as min, avg(b) as avg, sum(b) as sum FROM ks1.t1")
-}
-
-func TestAggregateWithSetsListMapsTuplesUdtsFunctionsTtlSchemachange(_ *testing.T) {
-	// Not supported
 }
 
 func TestInvalidCalls(t *testing.T) {

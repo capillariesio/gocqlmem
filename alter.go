@@ -102,7 +102,7 @@ func parseAlterTable(s string) (*CommandAlterTable, string, error) {
 		return nil, s, fmt.Errorf("expected ADD or DROP: %s", s)
 	}
 
-	if l.V == "ADD" {
+	if strings.ToUpper(l.V) == "ADD" {
 		l, s = getKeyword(s, `(?i)IF\s+NOT\s+EXISTS\b`, true)
 		if l != nil {
 			cmd.IfColumnNotExist = true

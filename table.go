@@ -303,36 +303,6 @@ type clusteringKeyEntry struct {
 	Key string
 }
 
-type sortNumericKeyEntry struct {
-	Idx int
-	Key int64
-}
-
-func (t *tableStore) getRowSequenceFromColumnDefAndPartitionFieldToken(partitionKeyFieldIdx int) ([]int, error) {
-	totalRows := len(t.columnValues[0])
-	tempClusteringKey := make([]sortNumericKeyEntry, totalRows)
-	for i := range totalRows {
-		tokenVal, err := callToken([]any{t.columnValues[partitionKeyFieldIdx][i]})
-		if err != nil {
-			return nil, fmt.Errorf("cannot calculate token of %v", t.columnValues[partitionKeyFieldIdx][i])
-		}
-		tokenValInt64, ok := tokenVal.(int64)
-		if !ok {
-			return nil, fmt.Errorf("unexpectedly, token val in not int64: %T(%v)", tokenVal, tokenVal)
-		}
-		tempClusteringKey[i] = sortNumericKeyEntry{Idx: i, Key: tokenValInt64}
-	}
-	slices.SortFunc(tempClusteringKey, func(e1, e2 sortNumericKeyEntry) int {
-		return cmp.Compare(e1.Key, e2.Key)
-	})
-
-	result := make([]int, len(tempClusteringKey))
-	for i := range len(tempClusteringKey) {
-		result[i] = tempClusteringKey[i].Idx
-	}
-	return result, nil
-}
-
 func (t *tableStore) getRowSequenceByKey(orderByFieldsFromSelect []*OrderByField) ([]int, error) {
 	totalRows := len(t.columnValues[0])
 	tempClusteringKey := make([]clusteringKeyEntry, totalRows)
