@@ -19,7 +19,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v6
       with:
-        go-version: '1.26.1'
+        go-version: '1.27.1'
 
     - name: Build
       run: go build -v ./...
@@ -27,7 +27,7 @@ jobs:
     - name: golangci-lint
       uses: golangci/golangci-lint-action@v9
       with:
-        version: v2.12.2
+        version: v2.14.0
         args: --verbose --timeout 10m --fix=false --config=.golangci.yml ./...
 
     - name: Generate coverage report for coveralls.io
@@ -42,7 +42,7 @@ jobs:
   
     - name: gocqlmem test coverage threshold check
       env:
-          TESTCOVERAGE_THRESHOLD: 89.3
+          TESTCOVERAGE_THRESHOLD: 90.3
       run: |
             go test -v ./*.go -coverprofile coverage.out -covermode count
             totalCoverage=`go tool cover -func=coverage.out | grep total | grep -Eo '[0-9]+\.[0-9]+'`
@@ -55,7 +55,7 @@ jobs:
 
     - name: gocqlmem/eval test coverage threshold check
       env:
-          TESTCOVERAGE_THRESHOLD: 96.9
+          TESTCOVERAGE_THRESHOLD: 97.0
       run: |
             go test -v ./eval/... -coverprofile coverage.out -covermode count
             totalCoverage=`go tool cover -func=coverage.out | grep total | grep -Eo '[0-9]+\.[0-9]+'`
